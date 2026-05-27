@@ -116,6 +116,7 @@ function PollCalendar({ poll, myVotes, onVote }) {
 }
 
 function Home({ user }) {
+  const VISIBLE_EVENT_COUNT = 6;
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [attendance, setAttendance] = useState({});
@@ -144,13 +145,18 @@ function Home({ user }) {
       setPolls(fetchedPolls);
 
       const myVotes = {};
-      for (const poll of fetchedPolls) {
-        const voteDocId = `${poll.id}_${user.uid}`;
-        const voteSnap = await getDoc(doc(db, 'poll_votes', voteDocId));
+      const voteSnaps = await Promise.all(
+        fetchedPolls.map(async (poll) => {
+          const voteDocId = `${poll.id}_${user.uid}`;
+          const voteSnap = await getDoc(doc(db, 'poll_votes', voteDocId));
+          return { pollId: poll.id, voteSnap };
+        })
+      );
+      voteSnaps.forEach(({ pollId, voteSnap }) => {
         if (voteSnap.exists()) {
-          myVotes[poll.id] = voteSnap.data().votes || {};
+          myVotes[pollId] = voteSnap.data().votes || {};
         }
-      }
+      });
       setMyPollVotes(myVotes);
     } catch (err) {
       console.error("投票データ取得エラー:", err);
@@ -245,7 +251,7 @@ function Home({ user }) {
         const processed = processEvents(data.items);
         setEvents(processed);
         // 予定一覧は先に表示して、出欠情報は裏で読み込む
-        fetchMyAttendance(processed);
+        fetchMyAttendance(processed.slice(0, VISIBLE_EVENT_COUNT));
       }
     } catch (error) {
       console.error("カレンダー取得エラー:", error);
@@ -259,13 +265,18 @@ function Home({ user }) {
     if (!db || !user) return;
     try {
       const myAtt = {};
-      for (const ev of calendarEvents) {
-        const docRef = doc(db, 'events', ev.id, 'attendance', user.uid);
-        const docSnap = await getDoc(docRef);
+      const attendanceSnaps = await Promise.all(
+        calendarEvents.map(async (ev) => {
+          const docRef = doc(db, 'events', ev.id, 'attendance', user.uid);
+          const docSnap = await getDoc(docRef);
+          return { eventId: ev.id, docSnap };
+        })
+      );
+      attendanceSnaps.forEach(({ eventId, docSnap }) => {
         if (docSnap.exists()) {
-          myAtt[ev.id] = docSnap.data().status;
+          myAtt[eventId] = docSnap.data().status;
         }
-      }
+      });
       setAttendance(myAtt);
     } catch (error) {
       console.error("出欠データ取得エラー:", error);
@@ -383,7 +394,7 @@ function Home({ user }) {
                   <div className="upcoming-events-section">
                     <h3 className="section-title" style={{ marginTop: '2rem' }}>今後の予定</h3>
                     <div className="calendar-events">
-                      {events.slice(1, 6).map(ev => {
+                      {events.slice(1, VISIBLE_EVENT_COUNT).map(ev => {
                         const isAttending = attendance[ev.id] === 'attend';
                         const isAbsent = attendance[ev.id] === 'absent';
                         return (
