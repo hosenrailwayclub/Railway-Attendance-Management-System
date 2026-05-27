@@ -233,7 +233,7 @@ function Home({ user }) {
 
     try {
       const now = new Date().toISOString();
-      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events?key=${API_KEY}&timeMin=${now}&singleEvents=true&orderBy=startTime&maxResults=50`;
+      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events?key=${API_KEY}&timeMin=${now}&singleEvents=true&orderBy=startTime&maxResults=20&fields=items(id,summary,description,start,end)`;
 
       const response = await fetch(url);
       if (!response.ok) {
@@ -244,12 +244,15 @@ function Home({ user }) {
       if (data.items) {
         const processed = processEvents(data.items);
         setEvents(processed);
-        await fetchMyAttendance(processed);
+        // 予定一覧は先に表示して、出欠情報は裏で読み込む
+        fetchMyAttendance(processed);
       }
     } catch (error) {
       console.error("カレンダー取得エラー:", error);
+      setEvents([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const fetchMyAttendance = async (calendarEvents) => {
