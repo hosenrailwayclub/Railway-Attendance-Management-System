@@ -1,26 +1,194 @@
 import React, { useState, useEffect } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { Link } from 'react-router-dom';
+
+const getDaysInMonth = (year, month) => new Date(year, month + 1, 0).getDate();
+const getFirstDayOfMonth = (year, month) => new Date(year, month, 1).getDay();
+
+function PollCalendar({ poll, myVotes, onVote }) {
+  const [calDate, setCalDate] = useState(() => {
+    if (poll.candidates && poll.candidates.length > 0) {
+      const [m] = poll.candidates[0].split('/').map(Number);
+      const now = new Date();
+      return new Date(now.getFullYear(), m - 1, 1);
+    }
+    return new Date();
+  });
+  const [selectedDate, setSelectedDate] = useState(null);
+
+  const year = calDate.getFullYear();
+  const month = calDate.getMonth();
+  const daysInMonth = getDaysInMonth(year, month);
+  const firstDay = getFirstDayOfMonth(year, month);
+
+  const days = [];
+  const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+  
+  for (let i = 0; i < 7; i++) {
+    days.push(<div key={`header-${i}`} className="cal-header-day">{dayNames[i]}</div>);
+  }
+  for (let i = 0; i < firstDay; i++) {
+    days.push(<div key={`empty-${i}`} className="cal-day empty"></div>);
+  }
+  
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${month + 1}/${d}`;
+    const isCandidate = poll.candidates.includes(dateStr);
+    const myAnswer = myVotes[dateStr];
+    const isSelected = selectedDate === dateStr;
+    
+    let className = 'cal-day';
+    if (isCandidate) {
+      className += ' candidate';
+      if (myAnswer === '〇') className += ' vote-o';
+      if (myAnswer === '×') className += ' vote-x';
+      if (myAnswer === '△') className += ' vote-triangle';
+    }
+    if (isSelected) className += ' cal-day-active';
+
+    const handleClick = () => {
+      if (!isCandidate) return;
+      setSelectedDate(isSelected ? null : dateStr);
+    };
+
+    days.push(
+      <div 
+        key={`day-${d}`} 
+        className={className}
+        onClick={handleClick}
+        style={isCandidate ? {cursor: 'pointer'} : {}}
+      >
+        {d}
+      </div>
+    );
+  }
+
+  const prevMonth = () => { setCalDate(new Date(year, month - 1, 1)); setSelectedDate(null); };
+  const nextMonth = () => { setCalDate(new Date(year, month + 1, 1)); setSelectedDate(null); };
+
+  const handleVoteBtn = (answer) => {
+    if (!selectedDate) return;
+    const currentAnswer = myVotes[selectedDate];
+    onVote(poll.id, selectedDate, currentAnswer === answer ? null : answer);
+  };
+
+  return (
+    <div className="calendar-container" style={{background: 'rgba(0,0,0,0.2)'}}>
+      <div className="calendar-header">
+        <button type="button" className="calendar-nav-btn" onClick={prevMonth}>◀</button>
+        <strong style={{fontSize: '1.2rem'}}>{year}年 {month + 1}月</strong>
+        <button type="button" className="calendar-nav-btn" onClick={nextMonth}>▶</button>
+      </div>
+      <div className="calendar-grid">
+        {days}
+      </div>
+      <div style={{marginTop: '0.8rem', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', gap: '1rem', justifyContent: 'center'}}>
+        <span><span style={{display:'inline-block', width:'12px',height:'12px',background:'var(--success-color)',borderRadius:'2px'}}></span> 〇</span>
+        <span><span style={{display:'inline-block', width:'12px',height:'12px',background:'#f59e0b',borderRadius:'2px'}}></span> △</span>
+        <span><span style={{display:'inline-block', width:'12px',height:'12px',background:'var(--danger-color)',borderRadius:'2px'}}></span> ×</span>
+      </div>
+      {selectedDate && (
+        <div style={{marginTop: '1rem', padding: '1rem', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', border: '1px solid var(--primary-color)'}}>
+          <div style={{marginBottom: '0.8rem', fontWeight: 'bold', textAlign: 'center', fontSize: '1.1rem'}}>{selectedDate} の回答</div>
+          <div style={{display: 'flex', gap: '0.5rem', justifyContent: 'center'}}>
+            <button
+              className={`btn ${myVotes[selectedDate] === '〇' ? 'btn-success' : 'btn-outline'}`}
+              style={{flex: 1, maxWidth: '100px', fontSize: '1.2rem'}}
+              onClick={() => handleVoteBtn('〇')}
+            >〇</button>
+            <button
+              className={`btn ${myVotes[selectedDate] === '△' ? '' : 'btn-outline'}`}
+              style={{flex: 1, maxWidth: '100px', fontSize: '1.2rem', ...(myVotes[selectedDate] === '△' ? {background: '#f59e0b', color: '#fff', borderColor: '#f59e0b'} : {})}}
+              onClick={() => handleVoteBtn('△')}
+            >△</button>
+            <button
+              className={`btn ${myVotes[selectedDate] === '×' ? 'btn-danger' : 'btn-outline'}`}
+              style={{flex: 1, maxWidth: '100px', fontSize: '1.2rem'}}
+              onClick={() => handleVoteBtn('×')}
+            >×</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Home({ user }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [attendance, setAttendance] = useState({});
+  const [polls, setPolls] = useState([]);
+  const [myPollVotes, setMyPollVotes] = useState({});
 
   useEffect(() => {
     fetchEvents();
+    fetchPollsAndMyVotes();
   }, []);
 
+  const fetchPollsAndMyVotes = async () => {
+    if (!db || !user) return;
+    try {
+      const q = query(collection(db, 'polls'), where('isActive', '==', true));
+      const querySnapshot = await getDocs(q);
+      const fetchedPolls = [];
+      querySnapshot.forEach(doc => {
+        fetchedPolls.push({ id: doc.id, ...doc.data() });
+      });
+      fetchedPolls.sort((a, b) => {
+        const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return timeB - timeA;
+      });
+      setPolls(fetchedPolls);
+
+      const myVotes = {};
+      for (const poll of fetchedPolls) {
+        const voteDocId = `${poll.id}_${user.uid}`;
+        const voteSnap = await getDoc(doc(db, 'poll_votes', voteDocId));
+        if (voteSnap.exists()) {
+          myVotes[poll.id] = voteSnap.data().votes || {};
+        }
+      }
+      setMyPollVotes(myVotes);
+    } catch (err) {
+      console.error("投票データ取得エラー:", err);
+    }
+  };
+
+  const handlePollVote = async (pollId, date, answer) => {
+    if (!db || !user) return;
+    try {
+      const prevVotes = myPollVotes[pollId] || {};
+      const newVotes = { ...prevVotes };
+      if (answer === null) {
+        delete newVotes[date];
+      } else {
+        newVotes[date] = answer;
+      }
+      setMyPollVotes(prev => ({ ...prev, [pollId]: newVotes }));
+
+      const voteDocId = `${pollId}_${user.uid}`;
+      await setDoc(doc(db, 'poll_votes', voteDocId), {
+        pollId: pollId,
+        userEmail: user.email,
+        userName: user.displayName,
+        votes: newVotes,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.error("投票保存エラー:", err);
+      alert("投票の保存に失敗しました。");
+    }
+  };
+
   const processEvents = (items) => {
-    // 1. 学校行事を除外（タイトルに [ または ［ が含まれているもの）
     const filtered = items.filter(ev => {
       const title = ev.summary || "";
       return !title.includes('[') && !title.includes('［');
     });
 
-    // 2. 「部活」イベント（または【】で囲まれたイベント）と「活動内容」イベントを分ける
     const isMainEvent = (summary) => {
       const s = summary || "";
       return s.includes("部活") || (s.includes("【") && s.includes("】"));
@@ -28,7 +196,6 @@ function Home({ user }) {
     const mains = filtered.filter(ev => isMainEvent(ev.summary));
     const activities = filtered.filter(ev => !isMainEvent(ev.summary));
 
-    // 3. 活動内容をメインイベントに合体
     const processed = mains.map(mainEv => {
       const mainDate = mainEv.start?.date || (mainEv.start?.dateTime && mainEv.start.dateTime.split('T')[0]);
       if (!mainDate) return mainEv;
@@ -46,7 +213,6 @@ function Home({ user }) {
       return mainEv;
     });
 
-    // 最後に日付順にソート（合体処理で順番が崩れる可能性を考慮）
     return processed.sort((a, b) => {
       const dateA = new Date(a.start?.dateTime || a.start?.date).getTime();
       const dateB = new Date(b.start?.dateTime || b.start?.date).getTime();
@@ -152,6 +318,25 @@ function Home({ user }) {
           <div className="loading-spinner"></div>
         ) : (
           <div className="events-container">
+            
+            {polls.length > 0 && (
+              <div className="upcoming-events-section" style={{marginBottom: '3rem'}}>
+                <h2 className="section-title" style={{color: 'var(--primary-color)'}}>📝 現在募集中の日程調整</h2>
+                {polls.map(poll => {
+                  const currentVotes = myPollVotes[poll.id] || {};
+                  return (
+                    <div className="event-card" key={poll.id} style={{border: '1px solid var(--primary-color)'}}>
+                      <div className="event-title" style={{marginBottom: '0.5rem'}}>{poll.title}</div>
+                      <p style={{fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem'}}>
+                        枠線のある日付をタップして 〇 → △ → × を切り替えてください。
+                      </p>
+                      <PollCalendar poll={poll} myVotes={currentVotes} onVote={handlePollVote} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {events.length === 0 ? (
               <p>直近の予定はありません。</p>
             ) : (

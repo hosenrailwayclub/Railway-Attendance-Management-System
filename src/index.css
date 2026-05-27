@@ -337,3 +337,120 @@ body {
     height: 32px;
   }
 }
+
+/* ==========================================================================
+   カレンダーUI (Cyberpunk Theme)
+   ========================================================================== */
+.calendar-container {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.calendar-nav-btn {
+  background: transparent;
+  border: 1px solid var(--primary-color);
+  color: var(--primary-color);
+  border-radius: 4px;
+  padding: 0.3rem 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.calendar-nav-btn:hover {
+  background: var(--primary-color);
+  color: #000;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.3rem;
+  text-align: center;
+}
+
+.cal-header-day {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.cal-day {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.cal-day:hover:not(.empty) {
+  border-color: var(--primary-color);
+}
+
+.cal-day.empty {
+  background: transparent;
+  cursor: default;
+}
+
+/* 管理者用（複数選択） */
+.cal-day.selected {
+  background: var(--primary-color);
+  color: #000;
+  font-weight: bold;
+  box-shadow: 0 0 10px var(--primary-color);
+}
+
+/* 生徒用（投票用） */
+.cal-day.candidate {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.cal-day.vote-o {
+  background: var(--success-color);
+  color: #fff;
+  font-weight: bold;
+  box-shadow: 0 0 10px var(--success-color);
+  border-color: var(--success-color);
+}
+
+.cal-day.vote-x {
+  background: var(--danger-color);
+  color: #fff;
+  font-weight: bold;
+  box-shadow: 0 0 10px var(--danger-color);
+  border-color: var(--danger-color);
+}
+
+.cal-day.vote-triangle {
+  background: #f59e0b;
+  color: #fff;
+  font-weight: bold;
+  box-shadow: 0 0 10px #f59e0b;
+  border-color: #f59e0b;
+}
+
+.cal-day-active {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 1px;
+  animation: pulse-glow 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse-glow {
+  from { box-shadow: 0 0 4px var(--primary-color); }
+  to { box-shadow: 0 0 12px var(--primary-color); }
+}
